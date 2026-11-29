@@ -67,6 +67,11 @@ export class FakeRedis {
     this.store.clear();
   }
 
+  /** Test helper: every live key. */
+  keys(): string[] {
+    return [...this.store.keys()].filter((k) => this.live(k));
+  }
+
   /** Test helper: drop a key as if its TTL had run out. */
   expireNow(key: string) {
     this.store.delete(key);

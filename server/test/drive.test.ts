@@ -122,6 +122,7 @@ beforeEach(() => {
   m.redis.flush();
   m.verifySignInCode.mockResolvedValue({ sub: 'sub-1', email: 'alice@example.com', name: 'Alice' });
   m.filesCreate.mockResolvedValue({ data: { id: 'folder-new' } });
+  m.filesGet.mockReset();
   m.revokeGoogleToken.mockResolvedValue(undefined);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -307,6 +308,13 @@ describe('GET /auth/google/drive/callback', () => {
 });
 
 describe('GET /api/drive/token', () => {
+  // A block body: a beforeEach that returns a function gets it called as teardown.
+  beforeEach(() => {
+    m.filesGet.mockResolvedValue({
+      data: { id: 'folder-new', trashed: false, mimeType: 'application/vnd.google-apps.folder' },
+    });
+  });
+
   it('returns the cached access token and folder id, never the refresh token', async () => {
     const agent = await signedInAgent();
     await connect(agent);
@@ -362,6 +370,52 @@ describe('GET /api/drive/token', () => {
     expect(res.status).toBe(502);
     expect(res.body.error.code).toBe('GOOGLE_UNAVAILABLE');
     expect(user().driveConnected).toBe(true);
+  });
+
+  it('re-verifies the app folder before an upload', async () => {
+    const agent = await signedInAgent();
+    await connect(agent);
+
+    await agent.get('/api/drive/token');
+
+    expect(m.filesGet).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'folder-new' }));
+  });
+
+  it('recreates the app folder when the user deleted it, and saves the new id', async () => {
+    const agent = await signedInAgent();
+    await connect(agent);
+    m.filesGet.mockRejectedValue(notFoundError());
+    m.filesCreate.mockResolvedValue({ data: { id: 'folder-again' } });
+
+    const res = await agent.get('/api/drive/token');
+
+    expect(res.status).toBe(200);
+    expect(res.body.folderId).toBe('folder-again');
+    expect(user().driveFolderId).toBe('folder-again');
+  });
+
+  it('retries once with a fresh token when Drive rejects the cached one (401)', async () => {
+    const agent = await signedInAgent();
+    await connect(agent);
+    m.filesGet.mockRejectedValueOnce(Object.assign(new Error('Invalid Credentials'), { status: 401 }));
+    m.refreshDriveAccessToken.mockResolvedValue({ accessToken: 'access-2', expiresInSeconds: 3600 });
+
+    const res = await agent.get('/api/drive/token');
+
+    expect(res.status).toBe(200);
+    expect(res.body.accessToken).toBe('access-2');
+    expect(m.refreshDriveAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers 502 when the folder check fails for another reason', async () => {
+    const agent = await signedInAgent();
+    await connect(agent);
+    m.filesGet.mockRejectedValue(Object.assign(new Error('backend error'), { status: 500 }));
+
+    const res = await agent.get('/api/drive/token');
+
+    expect(res.status).toBe(502);
+    expect(res.body.error.code).toBe('GOOGLE_UNAVAILABLE');
   });
 
   it('answers 409 when Drive was never connected', async () => {

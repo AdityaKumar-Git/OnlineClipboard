@@ -4,7 +4,7 @@ import { describeGoogleError, driveFor, googleErrorStatus, isDriveApiDisabled } 
 import { prisma } from '../lib/prisma.js';
 import { decrypt, encrypt } from './crypto.js';
 import { DRIVE_FILE_SCOPE, revokeGoogleToken, type DriveGrant } from './googleAuth.js';
-import { cacheAccessToken, clearCachedAccessToken } from './tokens.js';
+import { cacheAccessToken, clearCachedAccessToken, driveNotConnected, withDriveToken } from './tokens.js';
 
 export const APP_FOLDER_NAME = 'Online Clipboard';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -49,6 +49,87 @@ async function findOrCreateAppFolder(accessToken: string, folderId: string | nul
   });
   if (!data.id) throw new AppError(502, 'DRIVE_FOLDER_FAILED', 'Could not create the Drive folder');
   return data.id;
+}
+
+export const MAX_FILE_BYTES = env.MAX_FILE_SIZE_MB * 1024 * 1024;
+
+/** Logs a Drive failure (safe summary only) and turns it into a 502 for the client. */
+export function driveUnavailable(err: unknown, what: string): AppError {
+  console.error(`[drive] ${what} failed:`, describeGoogleError(err));
+  return new AppError(502, 'GOOGLE_UNAVAILABLE', 'Could not reach Google Drive. Please try again.');
+}
+
+export interface AppFolderFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+const fileNotFound = () =>
+  new AppError(404, 'FILE_NOT_FOUND', 'That file was not found in your Online Clipboard Drive folder');
+
+/**
+ * Reads a file's metadata from Drive and checks it is a live, binary file in the user's app
+ * folder. A 401 is rethrown as-is so `withDriveToken` can retry with a fresh token.
+ */
+export async function getAppFolderFile(
+  accessToken: string,
+  fileId: string,
+  folderId: string,
+): Promise<AppFolderFile> {
+  let data;
+  try {
+    ({ data } = await driveFor(accessToken).files.get({
+      fileId,
+      fields: 'id, name, mimeType, size, parents, trashed',
+    }));
+  } catch (err) {
+    const status = googleErrorStatus(err);
+    // drive.file can only see files this app created, so a stranger's id is a 404 too.
+    if (status === 404) throw fileNotFound();
+    if (status === 401) throw err;
+    throw driveUnavailable(err, 'files.get');
+  }
+
+  if (!data.id || data.trashed || !data.parents?.includes(folderId)) throw fileNotFound();
+  // Native Google Docs have no size; uploads from this app never are one.
+  if (data.size == null || !data.name || !data.mimeType) {
+    throw new AppError(400, 'UNSUPPORTED_FILE', 'This kind of file cannot be shared');
+  }
+  return { id: data.id, name: data.name, mimeType: data.mimeType, sizeBytes: Number(data.size) };
+}
+
+/** Deletes a file, ignoring every error (used for best-effort cleanup only). */
+export async function deleteDriveFileQuietly(accessToken: string, fileId: string): Promise<void> {
+  await driveFor(accessToken)
+    .files.delete({ fileId })
+    .catch(() => {});
+}
+
+/**
+ * Token + folder for a direct browser upload. The folder is re-verified (and recreated if the
+ * user deleted it), so an upload never targets a folder that's gone.
+ */
+export async function getUploadTarget(userId: string): Promise<{ accessToken: string; folderId: string }> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { driveConnected: true, driveFolderId: true },
+  });
+  if (!user?.driveConnected) throw driveNotConnected();
+
+  const target = await withDriveToken(userId, async (accessToken) => ({
+    accessToken,
+    folderId: await ensureAppFolder(accessToken, user.driveFolderId).catch((err: unknown) => {
+      if (err instanceof AppError || googleErrorStatus(err) === 401) throw err;
+      throw driveUnavailable(err, 'app folder check');
+    }),
+  }));
+
+  if (target.folderId !== user.driveFolderId) {
+    await prisma.user.update({ where: { id: userId }, data: { driveFolderId: target.folderId } });
+  }
+  return target;
 }
 
 /** `now + DRIVE_REFRESH_TOKEN_TTL_DAYS`, or null when unset (production mode: no known expiry). */

@@ -1,5 +1,5 @@
 import { AppError } from '../lib/errors.js';
-import { describeGoogleError } from '../lib/google.js';
+import { describeGoogleError, googleErrorStatus } from '../lib/google.js';
 import { prisma } from '../lib/prisma.js';
 import { redis } from '../lib/redis.js';
 import { decrypt } from './crypto.js';
@@ -61,4 +61,18 @@ export async function getAccessToken(userId: string): Promise<string> {
 
   await cacheAccessToken(userId, refreshed.accessToken, refreshed.expiresInSeconds);
   return refreshed.accessToken;
+}
+
+/**
+ * Runs a Drive call with the user's access token. If Drive rejects the token (401, e.g. it was
+ * revoked early), the cached copy is dropped and the call is retried once with a fresh token.
+ */
+export async function withDriveToken<T>(userId: string, fn: (accessToken: string) => Promise<T>): Promise<T> {
+  try {
+    return await fn(await getAccessToken(userId));
+  } catch (err) {
+    if (googleErrorStatus(err) !== 401) throw err;
+    await clearCachedAccessToken(userId);
+    return fn(await getAccessToken(userId));
+  }
 }
