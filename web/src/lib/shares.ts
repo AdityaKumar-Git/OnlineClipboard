@@ -1,7 +1,9 @@
 import { apiFetch } from './api.ts';
+import type { UploadTarget } from './driveUpload.ts';
 
-/** Mirrors the server (MAX_TEXT_KB, PIN_TTL_OPTIONS_MINUTES); the server is the source of truth. */
+/** Mirrors the server (MAX_TEXT_KB, MAX_FILE_SIZE_MB, PIN_TTL_OPTIONS_MINUTES); the server is the source of truth. */
 export const MAX_TEXT_BYTES = 100 * 1024;
+export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const TTL_OPTIONS_MINUTES = [1, 2, 5, 10, 15] as const;
 export const DEFAULT_TTL_MINUTES = 10;
 
@@ -9,6 +11,7 @@ export const PIN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const PIN_LENGTH = 6;
 
 export type ShareMode = 'TEMP' | 'HISTORY';
+export type ShareKind = 'text' | 'file';
 
 export interface CreatedShare {
   id: string;
@@ -35,6 +38,31 @@ export function createTextShare(input: { text: string; mode: ShareMode; ttlMinut
     method: 'POST',
     body: JSON.stringify({ kind: 'text', ...input }),
   });
+}
+
+export function createFileShare(input: { driveFileId: string; mode: ShareMode; ttlMinutes: number }) {
+  return apiFetch<CreatedShare>('/api/shares', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'file', ...input }),
+  });
+}
+
+/** Short-lived access token + app folder id for a direct upload to the user's Drive. */
+export function getUploadTarget() {
+  return apiFetch<UploadTarget>('/api/drive/token');
+}
+
+/** 1536 → "1.5 KB", 5242880 → "5.0 MB". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
 export function receiveShare(pin: string) {
