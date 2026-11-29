@@ -22,10 +22,10 @@ See `ARCHITECTURE.md` for details.
 
 ## 3. Connect Google Drive
 - [x] `services/crypto.ts`: AES-256-GCM encrypt/decrypt (with tests)
-- [ ] `/auth/google/drive` + callback: store the token, set expiry, create/verify the app folder
-- [ ] `services/tokens.ts`: get access token (cached in Redis); `invalid_grant` → mark disconnected
-- [ ] `GET /api/drive/token`, `POST /api/drive/disconnect`
-- [ ] `/api/me` returns drive status + `reconnectSoon`
+- [x] `/auth/google/drive` + callback: store the token, set expiry, create/verify the app folder
+- [x] `services/tokens.ts`: get access token (cached in Redis); `invalid_grant` → mark disconnected
+- [x] `GET /api/drive/token`, `POST /api/drive/disconnect`
+- [x] `/api/me` returns drive status + `reconnectSoon`
 
 ## 4. Send files
 - [ ] Web: file picker, size check, resumable upload to Drive with a progress bar
