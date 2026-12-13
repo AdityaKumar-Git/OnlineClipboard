@@ -28,9 +28,9 @@ See `ARCHITECTURE.md` for details.
 - [x] `/api/me` returns drive status + `reconnectSoon`
 
 ## 4. Send files
-- [ ] Web: file picker, size check, resumable upload to Drive with a progress bar
-- [ ] `POST /api/shares` for files: verify with `files.get` (folder, size), save metadata
-- [ ] Errors: Drive not connected → connect flow; quota exceeded message
+- [x] Web: file picker, size check, resumable upload to Drive with a progress bar
+- [x] `POST /api/shares` for files: verify with `files.get` (folder, size), save metadata
+- [x] Errors: Drive not connected → connect flow; quota exceeded message
 
 ## 5. Receive files
 - [ ] `GET /api/receive/:pin` for files (metadata)
