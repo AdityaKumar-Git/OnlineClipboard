@@ -100,6 +100,58 @@ export async function getAppFolderFile(
   return { id: data.id, name: data.name, mimeType: data.mimeType, sizeBytes: Number(data.size) };
 }
 
+/** Google Docs/Sheets/Slides etc. have no bytes of their own and must be exported. */
+export const isGoogleNativeType = (mimeType: string) =>
+  mimeType.startsWith('application/vnd.google-apps.') && mimeType !== FOLDER_MIME;
+
+export interface SharedFileMeta {
+  mimeType: string;
+  /** null for native Google types, which have no size. */
+  sizeBytes: number | null;
+}
+
+/**
+ * Current metadata of a shared file, or null if it is gone (404 or trashed). A 401 is
+ * rethrown as-is so `withDriveToken` can retry with a fresh token.
+ */
+export async function getSharedFileMeta(accessToken: string, fileId: string): Promise<SharedFileMeta | null> {
+  let data;
+  try {
+    ({ data } = await driveFor(accessToken).files.get({ fileId, fields: 'id, mimeType, size, trashed' }));
+  } catch (err) {
+    const status = googleErrorStatus(err);
+    if (status === 404) return null;
+    if (status === 401) throw err;
+    throw driveUnavailable(err, 'files.get (receive)');
+  }
+  if (!data.id || data.trashed || !data.mimeType) return null;
+  return { mimeType: data.mimeType, sizeBytes: data.size == null ? null : Number(data.size) };
+}
+
+/**
+ * Opens a shared file's bytes as a stream: `files.get(alt=media)`, or `files.export` to PDF for
+ * native Google types. Resolves once Drive has answered, so errors arrive before any byte is sent.
+ * Returns null if the file is gone (404); a 401 is rethrown for `withDriveToken`.
+ */
+export async function openSharedFileStream(
+  accessToken: string,
+  fileId: string,
+  exportAsPdf: boolean,
+): Promise<NodeJS.ReadableStream | null> {
+  const files = driveFor(accessToken).files;
+  try {
+    const res = exportAsPdf
+      ? await files.export({ fileId, mimeType: 'application/pdf' }, { responseType: 'stream' })
+      : await files.get({ fileId, alt: 'media' }, { responseType: 'stream' });
+    return res.data as unknown as NodeJS.ReadableStream;
+  } catch (err) {
+    const status = googleErrorStatus(err);
+    if (status === 404) return null;
+    if (status === 401) throw err;
+    throw driveUnavailable(err, exportAsPdf ? 'files.export' : 'files.get (media)');
+  }
+}
+
 /** Deletes a file, ignoring every error (used for best-effort cleanup only). */
 export async function deleteDriveFileQuietly(accessToken: string, fileId: string): Promise<void> {
   await driveFor(accessToken)
