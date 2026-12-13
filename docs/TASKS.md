@@ -33,9 +33,9 @@ See `ARCHITECTURE.md` for details.
 - [x] Errors: Drive not connected → connect flow; quota exceeded message
 
 ## 5. Receive files
-- [ ] `GET /api/receive/:pin` for files (metadata)
-- [ ] `GET /api/receive/:pin/download`: stream from Drive with the owner's token; export native Google types; handle 404
-- [ ] Web: file card with a Download button on the Receive page
+- [x] `GET /api/receive/:pin` for files (metadata)
+- [x] `GET /api/receive/:pin/download`: stream from Drive with the owner's token; export native Google types; handle 404
+- [x] Web: file card with a Download button on the Receive page
 
 ## 6. History
 - [ ] `GET /api/shares` (paginated, HISTORY only, not deleted)
