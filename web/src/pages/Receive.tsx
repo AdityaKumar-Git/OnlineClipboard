@@ -2,7 +2,34 @@ import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import CopyButton from '../components/CopyButton.tsx';
 import { ApiError } from '../lib/api.ts';
-import { PIN_LENGTH, cleanPinInput, receiveShare, type ReceivedShare } from '../lib/shares.ts';
+import {
+  PIN_LENGTH,
+  cleanPinInput,
+  downloadUrl,
+  formatBytes,
+  receiveShare,
+  type ReceivedShare,
+} from '../lib/shares.ts';
+
+/** Server messages for these are written for receivers; anything else gets a generic line. */
+function receiveErrorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 404) return 'That PIN is wrong or has expired.';
+    if (err.status === 410) return 'This file is no longer available. The sender may have deleted it.';
+    if (err.status === 409 || err.status === 429) return err.message.replace(/\.?$/, '.');
+  }
+  return 'Something went wrong. Please try again.';
+}
+
+/** Starts a browser download without leaving the page (the server sends `attachment`). */
+function startDownload(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
 
 export default function Receive() {
   const [params] = useSearchParams();
@@ -10,6 +37,8 @@ export default function Receive() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReceivedShare | null>(null);
+  const [openedPin, setOpenedPin] = useState('');
+  const [preparing, setPreparing] = useState(false);
 
   const complete = pin.length === PIN_LENGTH;
 
@@ -21,12 +50,27 @@ export default function Receive() {
     setResult(null);
     try {
       setResult(await receiveShare(pin));
+      setOpenedPin(pin);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) setError('That PIN is wrong or has expired.');
-      else if (err instanceof ApiError && err.status === 429) setError(err.message);
-      else setError('Something went wrong. Please try again.');
+      setError(receiveErrorMessage(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  /** Re-checks the PIN first, so an expired PIN or deleted file shows a message, not a raw error page. */
+  async function handleDownload() {
+    if (preparing) return;
+    setPreparing(true);
+    setError(null);
+    try {
+      await receiveShare(openedPin);
+      startDownload(downloadUrl(openedPin));
+    } catch (err) {
+      setError(receiveErrorMessage(err));
+      setResult(null);
+    } finally {
+      setPreparing(false);
     }
   }
 
@@ -73,6 +117,31 @@ export default function Receive() {
             <CopyButton text={result.text} />
           </div>
           <pre className="received-text">{result.text}</pre>
+        </div>
+      )}
+
+      {result?.kind === 'file' && (
+        <div className="card stack">
+          <span className="field-label">Shared file</span>
+          <div className="file-card">
+            <strong className="file-name">{result.fileName}</strong>
+            <span className="small muted">
+              {result.sizeBytes === null ? 'Google file, downloads as PDF' : formatBytes(result.sizeBytes)}
+            </span>
+          </div>
+          <div>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={handleDownload}
+              disabled={preparing}
+            >
+              {preparing ? 'Starting download…' : 'Download'}
+            </button>
+          </div>
+          <p className="small muted">
+            No sign-in needed. On a shared computer, delete the file from Downloads when you're done.
+          </p>
         </div>
       )}
     </section>

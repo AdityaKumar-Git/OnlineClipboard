@@ -332,3 +332,14 @@ select:focus-visible,
   height: 10px;
   accent-color: var(--accent);
 }
+
+.file-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+}

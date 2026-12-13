@@ -19,7 +19,9 @@ export interface CreatedShare {
   pinExpiresAt: string;
 }
 
-export type ReceivedShare = { kind: 'text'; text: string };
+export type ReceivedShare =
+  | { kind: 'text'; text: string }
+  | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number | null };
 
 export function textByteLength(text: string): number {
   return new TextEncoder().encode(text).length;
@@ -67,4 +69,9 @@ export function formatBytes(bytes: number): string {
 
 export function receiveShare(pin: string) {
   return apiFetch<ReceivedShare>(`/api/receive/${encodeURIComponent(pin)}`);
+}
+
+/** Streamed through our server with the sender's token; the receiver never gets a Drive link. */
+export function downloadUrl(pin: string): string {
+  return `/api/receive/${encodeURIComponent(pin)}/download`;
 }
