@@ -25,6 +25,9 @@ const m = vi.hoisted(() => ({
   revokeGoogleToken: vi.fn(),
   filesGet: vi.fn(),
   filesCreate: vi.fn(),
+  filesDelete: vi.fn(),
+  shareFindMany: vi.fn(),
+  shareUpdate: vi.fn(),
 }));
 
 vi.mock('../src/lib/redis.js', async () => {
@@ -40,6 +43,7 @@ vi.mock('../src/lib/prisma.js', () => {
     null;
   return {
     prisma: {
+      share: { findMany: m.shareFindMany, update: m.shareUpdate },
       user: {
         findUnique: vi.fn(async ({ where }) => find(where)),
         update: vi.fn(async ({ where, data }) => {
@@ -79,7 +83,7 @@ vi.mock('../src/services/googleAuth.js', async (importOriginal) => ({
 }));
 vi.mock('../src/lib/google.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/google.js')>()),
-  driveFor: () => ({ files: { get: m.filesGet, create: m.filesCreate } }),
+  driveFor: () => ({ files: { get: m.filesGet, create: m.filesCreate, delete: m.filesDelete } }),
 }));
 
 const { createApp } = await import('../src/app.js');
@@ -124,6 +128,9 @@ beforeEach(() => {
   m.filesCreate.mockResolvedValue({ data: { id: 'folder-new' } });
   m.filesGet.mockReset();
   m.revokeGoogleToken.mockResolvedValue(undefined);
+  m.shareFindMany.mockResolvedValue([]);
+  m.shareUpdate.mockResolvedValue({});
+  m.filesDelete.mockResolvedValue({});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.clearAllMocks());
@@ -182,6 +189,35 @@ describe('GET /auth/google/drive/callback', () => {
       expiresAt: u.driveTokenExpiresAt!.toISOString(),
       reconnectSoon: false,
     });
+  });
+
+  it('reconnect: retries the deletes that were waiting for Drive (DELETE_FAILED)', async () => {
+    const agent = await signedInAgent();
+    m.shareFindMany.mockResolvedValue([
+      { id: 'share-1', ownerId: 'user-1', kind: 'FILE', driveFileId: 'file-1' },
+      { id: 'share-2', ownerId: 'user-1', kind: 'FILE', driveFileId: 'file-gone' },
+    ]);
+    m.filesDelete.mockImplementation(async ({ fileId }) => {
+      if (fileId === 'file-gone') throw notFoundError();
+      return {};
+    });
+
+    expect(await connect(agent)).toBe(`${WEB}/?drive=connected`);
+
+    expect(m.shareFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ownerId: 'user-1', status: 'DELETE_FAILED' } }),
+    );
+    expect(m.filesDelete.mock.calls.map(([p]) => p.fileId)).toEqual(['file-1', 'file-gone']);
+    expect(m.shareUpdate).toHaveBeenCalledTimes(2);
+    for (const [arg] of m.shareUpdate.mock.calls) expect(arg.data.status).toBe('DELETED');
+  });
+
+  it('reconnect still succeeds when retrying the failed deletes breaks', async () => {
+    const agent = await signedInAgent();
+    m.shareFindMany.mockRejectedValue(new Error('db down'));
+
+    expect(await connect(agent)).toBe(`${WEB}/?drive=connected`);
+    expect(user().driveConnected).toBe(true);
   });
 
   it('reconnect: keeps the existing folder when it is still there', async () => {

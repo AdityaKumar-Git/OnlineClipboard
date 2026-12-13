@@ -15,6 +15,7 @@ import { prisma } from '../lib/prisma.js';
 import { describeGoogleError } from '../lib/google.js';
 import { upsertUserFromGoogle } from '../services/users.js';
 import { SESSION_COOKIE, destroySession, regenerateSession, saveSession } from '../middleware/session.js';
+import { retryFailedDeletes } from '../services/cleanup.js';
 
 export const authRouter = Router();
 
@@ -105,6 +106,10 @@ authRouter.get('/google/drive/callback', async (req, res) => {
   try {
     const grant = await exchangeDriveCode(parsed.data.code);
     await connectDrive(userId, grant);
+    // Deletes that waited for a token can run now. Never let this fail the connect itself.
+    await retryFailedDeletes(userId).catch((err: unknown) =>
+      console.error('[auth] retrying failed deletes:', err instanceof Error ? err.message : err),
+    );
     await saveSession(req);
     return res.redirect(driveRedirect());
   } catch (err) {
