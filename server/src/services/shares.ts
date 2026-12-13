@@ -4,8 +4,14 @@ import type { Prisma } from '@prisma/client';
 import { env } from '../config/env.js';
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
-import { deleteDriveFileQuietly, driveUnavailable, getAppFolderFile, MAX_FILE_BYTES } from './drive.js';
-import { releasePin, reservePin } from './pin.js';
+import {
+  deleteDriveFile,
+  deleteDriveFileQuietly,
+  driveUnavailable,
+  getAppFolderFile,
+  MAX_FILE_BYTES,
+} from './drive.js';
+import { lookupPin, releasePin, reservePin } from './pin.js';
 import { driveNotConnected, withDriveToken } from './tokens.js';
 
 const shareMode = z.enum(['TEMP', 'HISTORY']);
@@ -145,4 +151,152 @@ export async function createFileShare(ownerId: string, input: CreateFileShareInp
     },
     input,
   );
+}
+
+// ---------------------------------------------------------------------------------------------
+// History and deletion
+
+export const HISTORY_PAGE_SIZE = 20;
+const TEXT_PREVIEW_CHARS = 200;
+
+export const historyQuery = z.object({ cursor: z.string().uuid().optional() });
+
+export type HistoryItem = {
+  id: string;
+  pin: string;
+  /** From Redis: a PIN is valid only while its key exists. */
+  pinActive: boolean;
+  pinExpiresAt: string;
+  createdAt: string;
+} & (
+  | { kind: 'text'; textPreview: string; textTruncated: boolean }
+  | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number }
+);
+
+export interface HistoryPage {
+  items: HistoryItem[];
+  nextCursor: string | null;
+}
+
+/** True while `pin:{pin}` still exists and still points at this share. */
+async function isPinActive(shareId: string, pin: string): Promise<boolean> {
+  return (await lookupPin(pin)) === shareId;
+}
+
+/**
+ * The user's HISTORY shares, newest first. Only ACTIVE ones: DELETE_FAILED means the user
+ * already deleted it and only the Drive file is still waiting to go.
+ */
+export async function listHistory(ownerId: string, cursor?: string): Promise<HistoryPage> {
+  const rows = await prisma.share.findMany({
+    where: { ownerId, mode: 'HISTORY', status: 'ACTIVE' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: HISTORY_PAGE_SIZE + 1,
+    ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    select: {
+      id: true,
+      kind: true,
+      pin: true,
+      pinExpiresAt: true,
+      createdAt: true,
+      textContent: true,
+      fileName: true,
+      mimeType: true,
+      sizeBytes: true,
+    },
+  });
+
+  const page = rows.slice(0, HISTORY_PAGE_SIZE);
+  const items = await Promise.all(
+    page.map(async (row): Promise<HistoryItem> => {
+      const base = {
+        id: row.id,
+        pin: row.pin,
+        pinActive: await isPinActive(row.id, row.pin),
+        pinExpiresAt: row.pinExpiresAt.toISOString(),
+        createdAt: row.createdAt.toISOString(),
+      };
+      if (row.kind === 'TEXT') {
+        const text = row.textContent ?? '';
+        return {
+          ...base,
+          kind: 'text',
+          textPreview: text.slice(0, TEXT_PREVIEW_CHARS),
+          textTruncated: text.length > TEXT_PREVIEW_CHARS,
+        };
+      }
+      return {
+        ...base,
+        kind: 'file',
+        fileName: row.fileName ?? 'file',
+        mimeType: row.mimeType ?? 'application/octet-stream',
+        sizeBytes: Number(row.sizeBytes ?? 0),
+      };
+    }),
+  );
+
+  return { items, nextCursor: rows.length > HISTORY_PAGE_SIZE ? (page.at(-1)?.id ?? null) : null };
+}
+
+export type RemovalOutcome = 'DELETED' | 'DELETE_FAILED';
+
+/**
+ * Removes a share's content and records the result. Idempotent, so the cleanup worker can
+ * reuse it:
+ * - TEXT: the text is wiped.
+ * - FILE: deleted from the owner's Drive (404 = already gone). If the owner's Drive is not
+ *   connected the share becomes DELETE_FAILED, retried after they reconnect.
+ * Any other Drive error is thrown and the share is left as it was, to be retried.
+ */
+export async function removeShareContent(share: {
+  id: string;
+  ownerId: string;
+  kind: 'TEXT' | 'FILE';
+  driveFileId: string | null;
+}): Promise<RemovalOutcome> {
+  let outcome: RemovalOutcome = 'DELETED';
+
+  if (share.kind === 'FILE' && share.driveFileId) {
+    const fileId = share.driveFileId;
+    try {
+      await withDriveToken(share.ownerId, (token) => deleteDriveFile(token, fileId));
+    } catch (err) {
+      if (!(err instanceof AppError && err.code === 'DRIVE_NOT_CONNECTED')) {
+        throw err instanceof AppError ? err : driveUnavailable(err, 'files.delete');
+      }
+      outcome = 'DELETE_FAILED';
+    }
+  }
+
+  await prisma.share.update({
+    where: { id: share.id },
+    data:
+      outcome === 'DELETED'
+        ? { status: 'DELETED', deletedAt: new Date(), textContent: null }
+        : { status: 'DELETE_FAILED' },
+  });
+  return outcome;
+}
+
+const shareNotFound = () => new AppError(404, 'SHARE_NOT_FOUND', 'That share was not found');
+
+/**
+ * Owner-only delete. The PIN dies first, so receivers lose access at once even if the Drive
+ * step then fails. Returns DELETE_FAILED when the Drive file has to wait for a reconnect.
+ */
+export async function deleteShare(
+  ownerId: string,
+  shareId: string,
+): Promise<{ id: string; status: RemovalOutcome }> {
+  if (!z.string().uuid().safeParse(shareId).success) throw shareNotFound();
+
+  const share = await prisma.share.findFirst({
+    // Someone else's share looks exactly like a missing one.
+    where: { id: shareId, ownerId, status: { in: ['ACTIVE', 'DELETE_FAILED'] } },
+    select: { id: true, ownerId: true, kind: true, driveFileId: true },
+  });
+  if (!share) throw shareNotFound();
+
+  await releasePin(share.id);
+  return { id: share.id, status: await removeShareContent(share) };
 }

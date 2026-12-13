@@ -152,6 +152,21 @@ export async function openSharedFileStream(
   }
 }
 
+/**
+ * Deletes a shared file. A 404 counts as already deleted, so this is safe to repeat.
+ * A 401 is rethrown for `withDriveToken`; anything else becomes a 502.
+ */
+export async function deleteDriveFile(accessToken: string, fileId: string): Promise<void> {
+  try {
+    await driveFor(accessToken).files.delete({ fileId });
+  } catch (err) {
+    const status = googleErrorStatus(err);
+    if (status === 404) return;
+    if (status === 401) throw err;
+    throw driveUnavailable(err, 'files.delete');
+  }
+}
+
 /** Deletes a file, ignoring every error (used for best-effort cleanup only). */
 export async function deleteDriveFileQuietly(accessToken: string, fileId: string): Promise<void> {
   await driveFor(accessToken)
