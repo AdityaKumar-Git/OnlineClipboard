@@ -343,3 +343,71 @@ select:focus-visible,
 .file-name {
   overflow-wrap: anywhere;
 }
+
+/* History page */
+.history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.history-main,
+.history-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.history-footer {
+  align-items: center;
+}
+
+.history-what {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.history-text {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.badge-active {
+  color: var(--ok);
+}
+
+.badge-expired {
+  color: var(--muted);
+}
+
+.button-danger {
+  border-color: var(--err);
+  background: var(--err);
+  color: var(--bg);
+}

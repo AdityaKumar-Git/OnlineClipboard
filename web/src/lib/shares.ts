@@ -75,3 +75,34 @@ export function receiveShare(pin: string) {
 export function downloadUrl(pin: string): string {
   return `/api/receive/${encodeURIComponent(pin)}/download`;
 }
+
+export type HistoryItem = {
+  id: string;
+  pin: string;
+  pinActive: boolean;
+  pinExpiresAt: string;
+  createdAt: string;
+} & (
+  | { kind: 'text'; textPreview: string; textTruncated: boolean }
+  | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number }
+);
+
+export interface HistoryPage {
+  items: HistoryItem[];
+  nextCursor: string | null;
+}
+
+export function listHistory(cursor?: string | null) {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return apiFetch<HistoryPage>(`/api/shares${query}`);
+}
+
+/** DELETE_FAILED: the share is gone, but its Drive file waits until Drive is reconnected. */
+export function deleteShare(id: string) {
+  return apiFetch<{ id: string; status: 'DELETED' | 'DELETE_FAILED' }>(
+    `/api/shares/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+    },
+  );
+}

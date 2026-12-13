@@ -30,6 +30,7 @@ export default function Layout() {
             </NavLink>
           )}
           <NavLink to="/receive">Receive</NavLink>
+          {user && <NavLink to="/history">History</NavLink>}
         </nav>
         <div className="user-menu">
           {user ? (
