@@ -38,9 +38,9 @@ See `ARCHITECTURE.md` for details.
 - [x] Web: file card with a Download button on the Receive page
 
 ## 6. History
-- [ ] `GET /api/shares` (paginated, HISTORY only, not deleted)
-- [ ] `DELETE /api/shares/:id` (Drive delete, PIN keys removed, status DELETED)
-- [ ] Web: History page with a list, "PIN active / expired" badge and a Delete button with confirm
+- [x] `GET /api/shares` (paginated, HISTORY only, not deleted)
+- [x] `DELETE /api/shares/:id` (Drive delete, PIN keys removed, status DELETED)
+- [x] Web: History page with a list, "PIN active / expired" badge and a Delete button with confirm
 
 ## 7. Cleanup worker
 - [ ] `worker.ts` with node-cron every minute and the Redis lock
