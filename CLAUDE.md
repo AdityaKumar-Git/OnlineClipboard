@@ -34,8 +34,8 @@ tasks in order, tick each box when it's done and tested, and don't skip ahead.
 
 - `docker compose up -d`: start Postgres + Redis
 - `npm install` (in /server and /web): install deps (server runs `prisma generate` on install)
-- `npm run dev` (in /server and /web): dev servers (API :4000, web :5173 proxies `/api` + `/auth`)
-- `npm run worker` (in /server): cleanup worker, every minute (run it next to `npm run dev`; `npm run start:worker` after a build)
+- `npm run dev` (in /server and /web): dev servers (API :4000 + cleanup worker, web :5173 proxies `/api` + `/auth`)
+- `npm run worker` (in /server): only the cleanup worker, every minute (`npm run dev` already starts it; `npm run dev:api` is the API alone; after a build use `npm run start:worker`)
 - `npm test` (in /server): run tests
 - `npm run lint`, `npm run typecheck`, `npm run format` (in /server and /web)
 - `npm run db:migrate` (in /server): `prisma migrate dev` using the repo-root `.env`

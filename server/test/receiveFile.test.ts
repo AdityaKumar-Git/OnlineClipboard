@@ -95,6 +95,7 @@ describe('GET /api/receive/:pin (file)', () => {
       fileName: 'holiday “photo”.png',
       mimeType: 'image/png',
       sizeBytes: BYTES.length,
+      expiresInSeconds: expect.closeTo(600, -1),
     });
     expect(res.headers['set-cookie']).toBeUndefined();
     expect(m.tokensUsed).toEqual(['owner-token']);
@@ -152,6 +153,7 @@ describe('GET /api/receive/:pin (file)', () => {
       fileName: 'holiday “photo”.png.pdf',
       mimeType: 'application/pdf',
       sizeBytes: null,
+      expiresInSeconds: expect.closeTo(600, -1),
     });
   });
 });

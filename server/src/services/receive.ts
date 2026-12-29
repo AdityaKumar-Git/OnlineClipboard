@@ -1,12 +1,15 @@
 import { AppError } from '../lib/errors.js';
 import { prisma } from '../lib/prisma.js';
 import { getSharedFileMeta, isGoogleNativeType, openSharedFileStream } from './drive.js';
-import { lookupPin, normalizePin, releasePin } from './pin.js';
+import { lookupPin, normalizePin, pinSecondsLeft, releasePin } from './pin.js';
 import { withDriveToken } from './tokens.js';
 
-export type ReceivedShare =
+type ReceivedContent =
   | { kind: 'text'; text: string }
   | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number | null };
+
+/** `expiresInSeconds` is relative, so the receiver's page doesn't depend on its clock being right. */
+export type ReceivedShare = ReceivedContent & { expiresInSeconds: number };
 
 export interface FileDownload {
   fileName: string;
@@ -91,9 +94,7 @@ function describeDownload(share: FileShare, driveMimeType: string, driveSize: nu
 }
 
 /** Text, or file details checked live against the owner's Drive. */
-export async function receiveByPin(rawPin: string): Promise<ReceivedShare> {
-  const share = await findActiveShare(rawPin);
-
+async function readContent(share: ActiveShare): Promise<ReceivedContent> {
   if (share.kind === 'TEXT') {
     if (share.textContent === null) throw pinNotFound();
     return { kind: 'text', text: share.textContent };
@@ -105,6 +106,17 @@ export async function receiveByPin(rawPin: string): Promise<ReceivedShare> {
 
   const { fileName, mimeType, sizeBytes } = describeDownload(file, meta.mimeType, meta.sizeBytes);
   return { kind: 'file', fileName, mimeType, sizeBytes };
+}
+
+/** The shared content, plus how long the receiver may keep showing it. */
+export async function receiveByPin(rawPin: string): Promise<ReceivedShare> {
+  const share = await findActiveShare(rawPin);
+  const content = await readContent(share);
+
+  // Read last: the Drive check takes time, and the PIN may have expired meanwhile.
+  const expiresInSeconds = await pinSecondsLeft(normalizePin(rawPin) ?? '');
+  if (expiresInSeconds === 0) throw pinNotFound();
+  return { ...content, expiresInSeconds };
 }
 
 /** Opens the file's bytes from the owner's Drive. The receiver never sees a Drive link. */

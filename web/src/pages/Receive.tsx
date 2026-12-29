@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import CopyButton from '../components/CopyButton.tsx';
+import { formatDuration, useCountdown } from '../hooks/useCountdown.ts';
 import { ApiError } from '../lib/api.ts';
 import {
   PIN_LENGTH,
@@ -31,6 +32,21 @@ function startDownload(url: string) {
   a.remove();
 }
 
+/** Counts down to the PIN's expiry, then tells the page to drop the shared content. */
+function ExpiryNote({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
+  const secondsLeft = useCountdown(expiresAt);
+
+  useEffect(() => {
+    if (secondsLeft === 0) onExpire();
+  }, [secondsLeft, onExpire]);
+
+  return (
+    <p className="small muted" role="timer" aria-live="off">
+      Disappears from this page in {formatDuration(secondsLeft)}
+    </p>
+  );
+}
+
 export default function Receive() {
   const [params] = useSearchParams();
   const [pin, setPin] = useState(() => cleanPinInput(params.get('pin') ?? ''));
@@ -38,6 +54,7 @@ export default function Receive() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReceivedShare | null>(null);
   const [openedPin, setOpenedPin] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
   const [preparing, setPreparing] = useState(false);
 
   const complete = pin.length === PIN_LENGTH;
@@ -49,13 +66,20 @@ export default function Receive() {
     setError(null);
     setResult(null);
     try {
-      setResult(await receiveShare(pin));
+      const share = await receiveShare(pin);
+      setResult(share);
+      setExpiresAt(new Date(Date.now() + share.expiresInSeconds * 1000).toISOString());
       setOpenedPin(pin);
     } catch (err) {
       setError(receiveErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleExpired() {
+    setResult(null);
+    setError('This PIN has expired, so the shared content is no longer shown.');
   }
 
   /** Re-checks the PIN first, so an expired PIN or deleted file shows a message, not a raw error page. */
@@ -117,6 +141,7 @@ export default function Receive() {
             <CopyButton text={result.text} />
           </div>
           <pre className="received-text">{result.text}</pre>
+          <ExpiryNote expiresAt={expiresAt} onExpire={handleExpired} />
         </div>
       )}
 
@@ -139,6 +164,7 @@ export default function Receive() {
               {preparing ? 'Starting download…' : 'Download'}
             </button>
           </div>
+          <ExpiryNote expiresAt={expiresAt} onExpire={handleExpired} />
           <p className="small muted">
             No sign-in needed. On a shared computer, delete the file from Downloads when you're done.
           </p>

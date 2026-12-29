@@ -14,7 +14,8 @@ receiveRouter.use((_req, res, next) => {
 });
 
 /**
- * GET /api/receive/:pin: `{ kind: 'text', text }` or `{ kind: 'file', fileName, mimeType, sizeBytes }`.
+ * GET /api/receive/:pin: `{ kind: 'text', text }` or `{ kind: 'file', fileName, mimeType, sizeBytes }`,
+ * plus `expiresInSeconds` (the PIN's remaining lifetime).
  * 404 for unknown/expired PINs, 410 if the file was deleted, 409 if the sender's Drive is disconnected.
  */
 receiveRouter.get('/:pin', async (req, res) => {

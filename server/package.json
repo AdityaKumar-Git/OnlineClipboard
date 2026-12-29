@@ -2,7 +2,8 @@
   "name": "online-clipboard-server",
   "version": "0.1.0",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "concurrently -k -n api,worker \"npm:dev:api\" \"npm:worker\"",
+    "dev:api": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "worker": "tsx watch src/worker.ts",
@@ -36,6 +37,7 @@
     "@types/express-session": "^1.19.0",
     "@types/node": "^22.20.7",
     "@types/supertest": "^7.2.1",
+    "concurrently": "^10.1.0",
     "dotenv-cli": "^11.1.0",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "^10.1.8",

@@ -150,7 +150,7 @@ All `/api/*` routes need a session except `/api/receive/*`.
 ### Receive (no login, rate-limited)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/receive/:pin` | Text → `{ kind: 'text', text }`. File → `{ kind: 'file', fileName, mimeType, sizeBytes }`. 404 if the PIN is expired or unknown, 429 when rate-limited. |
+| GET | `/api/receive/:pin` | Text → `{ kind: 'text', text }`. File → `{ kind: 'file', fileName, mimeType, sizeBytes }`. Both include `expiresInSeconds` (Redis TTL); the page hides the content when it runs out. 404 if the PIN is expired or unknown, 429 when rate-limited. |
 | GET | `/api/receive/:pin/download` | Streams `files.get(alt=media)` with the owner's token. Sets `Content-Disposition: attachment` and `Content-Type`. Native Google Docs/Sheets/Slides types are exported (`files.export`) as PDF. |
 
 ## 7. Flows

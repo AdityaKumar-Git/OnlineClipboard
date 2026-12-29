@@ -30,7 +30,11 @@ describe('GET /api/receive/:pin (text)', () => {
     const res = await app().get(`/api/receive/${pin}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ kind: 'text', text: 'hello there' });
+    expect(res.body).toEqual({
+      kind: 'text',
+      text: 'hello there',
+      expiresInSeconds: expect.closeTo(600, -1),
+    });
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.headers['set-cookie']).toBeUndefined();
     expect(m.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'share-1' } }));
@@ -64,6 +68,19 @@ describe('GET /api/receive/:pin (text)', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('PIN_NOT_FOUND');
+  });
+
+  it('returns 404, not the text, if the PIN expires while the share is being read', async () => {
+    const pin = await reservePin('share-6', 600);
+    m.findUnique.mockImplementation(async () => {
+      m.redis.expireNow(`pin:${pin}`);
+      return textShare('too late');
+    });
+
+    const res = await app().get(`/api/receive/${pin}`);
+
+    expect(res.status).toBe(404);
+    expect(JSON.stringify(res.body)).not.toContain('too late');
   });
 
   it('returns the same 404 for a malformed PIN', async () => {
@@ -101,7 +118,8 @@ describe('PIN rate limit', () => {
     expect(blocked.status).toBe(429);
     expect(blocked.body.error.code).toBe('RATE_LIMITED');
     expect(blocked.body.error.message).toBe('Too many PIN attempts. Try again in 10 minutes.');
-    expect(Number(blocked.headers['retry-after'])).toBe(PIN_RATE_WINDOW_SECONDS);
+    // Real clock: 100 requests can take more than a second.
+    expect(Number(blocked.headers['retry-after'])).toBeCloseTo(PIN_RATE_WINDOW_SECONDS, -1);
   });
 
   it('counts per IP in rl:pin:{ip} with a 10-minute window', async () => {

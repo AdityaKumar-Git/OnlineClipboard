@@ -45,6 +45,11 @@ export async function lookupPin(pin: string): Promise<string | null> {
   return redis.get(pinKey(pin));
 }
 
+/** Whole seconds until an active PIN expires (from the Redis TTL); 0 if it already has. */
+export async function pinSecondsLeft(pin: string): Promise<number> {
+  return Math.max(0, await redis.ttl(pinKey(pin)));
+}
+
 /** Removes a share's PIN keys. The `pin:` key is only deleted if it still points to this share. */
 export async function releasePin(shareId: string): Promise<void> {
   const pin = await redis.get(sharePinKey(shareId));

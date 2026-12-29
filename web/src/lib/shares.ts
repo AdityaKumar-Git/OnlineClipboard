@@ -19,9 +19,10 @@ export interface CreatedShare {
   pinExpiresAt: string;
 }
 
-export type ReceivedShare =
+export type ReceivedShare = { expiresInSeconds: number } & (
   | { kind: 'text'; text: string }
-  | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number | null };
+  | { kind: 'file'; fileName: string; mimeType: string; sizeBytes: number | null }
+);
 
 export function textByteLength(text: string): number {
   return new TextEncoder().encode(text).length;

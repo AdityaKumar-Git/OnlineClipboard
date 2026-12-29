@@ -43,10 +43,10 @@ See `ARCHITECTURE.md` for details.
 - [x] Web: History page with a list, "PIN active / expired" badge and a Delete button with confirm
 
 ## 7. Cleanup worker
-- [ ] `worker.ts` with node-cron every minute and the Redis lock
-- [ ] Delete expired TEMP text and files; DELETE_FAILED handling
-- [ ] Retry DELETE_FAILED shares in the Drive-reconnect callback
-- [ ] Tests for success, 404, `invalid_grant`, and the lock being held
+- [x] `worker.ts` with node-cron every minute and the Redis lock
+- [x] Delete expired TEMP text and files; DELETE_FAILED handling
+- [x] Retry DELETE_FAILED shares in the Drive-reconnect callback
+- [x] Tests for success, 404, `invalid_grant`, and the lock being held
 
 ## 8. Reconnect reminder
 - [ ] Web: banner "Your Google Drive connection expires tomorrow. Reconnect now." when `reconnectSoon`
