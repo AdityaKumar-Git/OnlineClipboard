@@ -6,6 +6,8 @@ export interface DriveStatus {
   expiresAt: string | null;
   /** True when it expires within 24 hours. */
   reconnectSoon: boolean;
+  /** True when Drive is disconnected but the user still has files shared from it. */
+  needsReconnect: boolean;
 }
 
 export interface User {

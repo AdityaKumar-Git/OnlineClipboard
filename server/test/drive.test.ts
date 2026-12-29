@@ -14,6 +14,7 @@ type UserRow = {
   driveFolderId: string | null;
   driveConnectedAt: Date | null;
   driveTokenExpiresAt: Date | null;
+  shares: { id: string }[];
 };
 
 const m = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ vi.mock('../src/lib/prisma.js', () => {
             driveFolderId: null,
             driveConnectedAt: null,
             driveTokenExpiresAt: null,
+            shares: [],
             ...create,
           };
           m.users.set(row.id, row);
@@ -188,6 +190,7 @@ describe('GET /auth/google/drive/callback', () => {
       connected: true,
       expiresAt: u.driveTokenExpiresAt!.toISOString(),
       reconnectSoon: false,
+      needsReconnect: false,
     });
   });
 
@@ -507,8 +510,50 @@ describe('driveStatus (reconnectSoon)', () => {
     ['no known expiry (production mode)', true, null, false],
     ['not connected', false, at(60 * 1000), false],
   ])('%s', (_label, connected, expiresAt, expected) => {
-    const status = driveStatus({ driveConnected: connected, driveTokenExpiresAt: expiresAt }, now);
+    const status = driveStatus(
+      { driveConnected: connected, driveTokenExpiresAt: expiresAt, shares: [] },
+      now,
+    );
     expect(status.reconnectSoon).toBe(expected);
     if (!connected) expect(status.expiresAt).toBeNull();
+  });
+});
+
+describe('GET /api/me: needsReconnect', () => {
+  it('is true once Drive is disconnected while file shares remain, and clears after reconnecting', async () => {
+    const agent = await signedInAgent();
+    await connect(agent);
+    user().shares = [{ id: 'share-1' }];
+    expect((await agent.get('/api/me')).body.drive.needsReconnect).toBe(false);
+
+    await agent.post('/api/drive/disconnect');
+    expect((await agent.get('/api/me')).body.drive).toEqual({
+      connected: false,
+      expiresAt: null,
+      reconnectSoon: false,
+      needsReconnect: true,
+    });
+
+    m.filesGet.mockResolvedValue({
+      data: { id: 'folder-new', trashed: false, mimeType: 'application/vnd.google-apps.folder' },
+    });
+    await connect(agent);
+    expect((await agent.get('/api/me')).body.drive.needsReconnect).toBe(false);
+  });
+
+  it('is false for a disconnected user with no file shares', async () => {
+    const agent = await signedInAgent();
+    expect((await agent.get('/api/me')).body.drive.needsReconnect).toBe(false);
+  });
+
+  it('only looks for files that are still in Drive', async () => {
+    const { prisma } = await import('../src/lib/prisma.js');
+    const agent = await signedInAgent();
+    await agent.get('/api/me');
+    expect(vi.mocked(prisma.user.findUnique).mock.lastCall?.[0].select?.shares).toEqual({
+      where: { kind: 'FILE', status: { in: ['ACTIVE', 'DELETE_FAILED'] } },
+      select: { id: true },
+      take: 1,
+    });
   });
 });

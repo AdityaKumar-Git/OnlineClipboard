@@ -51,7 +51,8 @@ Google Cloud project with the **Drive API** enabled and an OAuth client of type 
 in Redis (`gtoken:{userId}`, TTL = expires_in − 60s).
 
 **`invalid_grant` from Google** (token expired or revoked): set `drive_connected = false`.
-The UI then shows "Reconnect Google Drive".
+While the user still has files in Drive (`ACTIVE` or `DELETE_FAILED` file shares), `GET /api/me`
+returns `drive.needsReconnect = true` and the UI shows "Reconnect Google Drive".
 
 ### Reconnect reminder (Testing mode)
 
@@ -61,6 +62,7 @@ renewed without the user. So:
 - `GET /api/me` returns `drive.reconnectSoon = true` when
   `drive_token_expires_at - now() < 24h`.
 - The web app shows a banner: **"Your Google Drive connection expires tomorrow. Reconnect now."**
+  ("today" or "has probably expired" when that is more accurate.)
   The button links to `/auth/google/drive`.
 - After the app is published to production, leave `DRIVE_REFRESH_TOKEN_TTL_DAYS` empty and the
   banner never shows.
@@ -136,7 +138,7 @@ All `/api/*` routes need a session except `/api/receive/*`.
 | GET | `/auth/google/drive` | Connect / reconnect Drive |
 | GET | `/auth/google/drive/callback` | |
 | POST | `/auth/logout` | |
-| GET | `/api/me` | `{ id, email, name, drive: { connected, expiresAt, reconnectSoon } }` |
+| GET | `/api/me` | `{ id, email, name, drive: { connected, expiresAt, reconnectSoon, needsReconnect } }` |
 | POST | `/api/drive/disconnect` | Revoke the token at Google, clear the stored token |
 | GET | `/api/drive/token` | `{ accessToken, folderId }` used by the browser for a direct upload. Only for the signed-in user's own Drive. |
 

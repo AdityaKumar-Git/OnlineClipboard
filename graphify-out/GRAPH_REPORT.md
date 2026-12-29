@@ -1,16 +1,16 @@
 # Graph Report - OnlineClipboard  (2026-12-30)
 
 ## Corpus Check
-- 76 files · ~24,586 words
+- 77 files · ~25,098 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 593 nodes · 1022 edges · 31 communities (24 shown, 7 thin omitted)
+- 597 nodes · 1037 edges · 31 communities (24 shown, 7 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 3 edges (avg confidence: 0.7)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7970285a`
+- Built from commit: `ef544cc7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -50,10 +50,10 @@
 4. `compilerOptions` - 16 edges
 5. `AppError` - 14 edges
 6. `Env` - 13 edges
-7. `compilerOptions` - 13 edges
-8. `googleErrorStatus()` - 12 edges
-9. `Online Clipboard — Architecture & Spec` - 12 edges
-10. `describeGoogleError()` - 11 edges
+7. `useAuth()` - 13 edges
+8. `compilerOptions` - 13 edges
+9. `googleErrorStatus()` - 12 edges
+10. `Online Clipboard — Architecture & Spec` - 12 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `signedInAgent()` --calls--> `signIn()`  [EXTRACTED]
@@ -109,8 +109,8 @@ Cohesion: 0.09
 Nodes (22): test, vitest.config.ts, compilerOptions, esModuleInterop, forceConsistentCasingInFileNames, isolatedModules, lib, module (+14 more)
 
 ### Community 9 - "App.tsx"
-Cohesion: 0.17
-Nodes (12): AuthContext, AuthContextValue, AuthStatus, DriveStatus, User, AuthProvider(), useAuth(), Layout() (+4 more)
+Cohesion: 0.16
+Nodes (15): AuthContext, AuthContextValue, AuthStatus, DriveStatus, User, AuthProvider(), useAuth(), DriveReminder() (+7 more)
 
 ### Community 10 - "package.json"
 Cohesion: 0.10
@@ -153,7 +153,7 @@ Cohesion: 0.40
 Nodes (4): printWidth, semi, singleQuote, trailingComma
 
 ## Knowledge Gaps
-- **230 isolated node(s):** `singleQuote`, `semi`, `trailingComma`, `printWidth`, `name` (+225 more)
+- **229 isolated node(s):** `singleQuote`, `semi`, `trailingComma`, `printWidth`, `name` (+224 more)
   These have ≤1 connection - possible missing edges or undocumented components.
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -163,7 +163,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Why does `devDependencies` connect `devDependencies` to `scripts`?**
   _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **What connects `singleQuote`, `semi`, `trailingComma` to the rest of the system?**
-  _230 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _229 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `auth.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.05727605727605728 - nodes in this community are weakly interconnected._
 - **Should `Send.tsx` be split into smaller, more focused modules?**

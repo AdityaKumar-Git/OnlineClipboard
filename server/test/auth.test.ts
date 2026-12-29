@@ -20,7 +20,7 @@ const { createApp } = await import('../src/app.js');
 
 const WEB = 'http://localhost:5173';
 const USER = { id: 'user-1', email: 'alice@example.com', name: 'Alice' };
-const USER_ROW = { ...USER, driveConnected: false, driveTokenExpiresAt: null };
+const USER_ROW = { ...USER, driveConnected: false, driveTokenExpiresAt: null, shares: [] };
 
 function newAgent() {
   return request.agent(createApp({ sessionStore: new session.MemoryStore() }));
@@ -71,7 +71,10 @@ describe('Google sign-in', () => {
 
     const me = await agent.get('/api/me');
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({ ...USER, drive: { connected: false, expiresAt: null, reconnectSoon: false } });
+    expect(me.body).toEqual({
+      ...USER,
+      drive: { connected: false, expiresAt: null, reconnectSoon: false, needsReconnect: false },
+    });
     expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: USER.id } }));
   });
 

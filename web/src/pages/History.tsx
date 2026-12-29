@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { useAuth } from '../auth/useAuth.ts';
 import { formatDuration, useCountdown } from '../hooks/useCountdown.ts';
 import { ApiError } from '../lib/api.ts';
 import { deleteShare, formatBytes, listHistory, type HistoryItem } from '../lib/shares.ts';
@@ -11,6 +12,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 export default function History() {
+  const { refresh } = useAuth();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,6 +60,8 @@ export default function History() {
   }
 
   function handleDeleted(id: string, pendingDriveDelete: boolean) {
+    // The server just found Drive disconnected: show the reconnect reminder.
+    if (pendingDriveDelete) void refresh();
     setItems((prev) => prev.filter((i) => i.id !== id));
     setNotice(
       pendingDriveDelete

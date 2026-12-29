@@ -9,6 +9,8 @@ export interface DriveStatus {
   expiresAt: string | null;
   /** True when the connection dies within 24 hours: the UI shows a reconnect banner. */
   reconnectSoon: boolean;
+  /** True when Drive is disconnected but the user still has files in it that need the connection. */
+  needsReconnect: boolean;
 }
 
 export interface MeResponse {
@@ -28,8 +30,9 @@ export async function upsertUserFromGoogle(identity: GoogleIdentity) {
   });
 }
 
+/** `shares`: the user's file shares still in Drive (one is enough to know there are some). */
 export function driveStatus(
-  user: { driveConnected: boolean; driveTokenExpiresAt: Date | null },
+  user: { driveConnected: boolean; driveTokenExpiresAt: Date | null; shares: unknown[] },
   now = Date.now(),
 ): DriveStatus {
   const expiresAt = user.driveConnected ? user.driveTokenExpiresAt : null;
@@ -37,13 +40,26 @@ export function driveStatus(
     connected: user.driveConnected,
     expiresAt: expiresAt?.toISOString() ?? null,
     reconnectSoon: expiresAt !== null && expiresAt.getTime() - now < RECONNECT_WARNING_MS,
+    needsReconnect: !user.driveConnected && user.shares.length > 0,
   };
 }
 
 export async function getMe(userId: string): Promise<MeResponse | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, driveConnected: true, driveTokenExpiresAt: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      driveConnected: true,
+      driveTokenExpiresAt: true,
+      // DELETE_FAILED files are still in Drive, waiting for a reconnect to be deleted.
+      shares: {
+        where: { kind: 'FILE', status: { in: ['ACTIVE', 'DELETE_FAILED'] } },
+        select: { id: true },
+        take: 1,
+      },
+    },
   });
   if (!user) return null;
   return { id: user.id, email: user.email, name: user.name, drive: driveStatus(user) };

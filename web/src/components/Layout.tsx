@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/useAuth.ts';
+import DriveReminder from './DriveReminder.tsx';
 
 export default function Layout() {
   const { status, user, logout } = useAuth();
@@ -52,6 +53,7 @@ export default function Layout() {
         </div>
       </header>
       <main className="app-main">
+        <DriveReminder />
         <Outlet />
       </main>
     </div>

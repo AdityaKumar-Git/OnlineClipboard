@@ -5,6 +5,7 @@
   --border: #e3e3e3;
   --ok: #1f7a3d;
   --err: #b3261e;
+  --warn: #8a5a00;
   --accent: #1a56db;
   --accent-fg: #ffffff;
   --surface: #f6f7f9;
@@ -26,6 +27,7 @@
     --border: #2c2c2c;
     --ok: #6fcf8f;
     --err: #ff8a80;
+    --warn: #f2c265;
     --accent: #8ab4f8;
     --accent-fg: #0b1a33;
     --surface: #1c1c1e;
@@ -319,6 +321,20 @@ select:focus-visible,
 
 .alert-ok {
   color: var(--ok);
+}
+
+.alert-warn {
+  color: var(--warn);
+}
+
+/* Message with an action beside it; the button drops below on narrow screens. */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 24px;
 }
 
 .actions {
