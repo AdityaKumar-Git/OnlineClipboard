@@ -4,7 +4,7 @@ A web app for sharing **text and files across devices** using a short-lived PIN.
 Text is stored in our database. Files are stored in the **user's own Google Drive**
 (in an app folder), so we never pay for file storage.
 
-Full spec: `docs/ARCHITECTURE.md`. Build order: `docs/TASKS.md`. Work through the
+Full spec: `docs/ARCHITECTURE.md`. Build order: `.claude/TASKS.md`. Work through the
 tasks in order, tick each box when it's done and tested, and don't skip ahead.
 
 ## Stack
@@ -27,7 +27,8 @@ tasks in order, tick each box when it's done and tested, and don't skip ahead.
   src/lib      prisma, redis, google clients
   prisma/      schema.prisma + migrations
 /web           React app (pages: Login, Send, Receive, History)
-/docs          ARCHITECTURE.md, TASKS.md
+/docs          ARCHITECTURE.md
+/.claude       TASKS.md and other local notes (git-ignored)
 ```
 
 ## Commands (fill in as they are created)
@@ -41,6 +42,7 @@ tasks in order, tick each box when it's done and tested, and don't skip ahead.
 - `npm run db:migrate` (in /server): `prisma migrate dev` using the repo-root `.env`
 - `npm run prisma -- <args>` (in /server): any Prisma CLI command with the root `.env` loaded
 - The single `.env` lives at the repo root; the server loads it from there
+- `graphify update .`: rebuild the project graph in `graphify-out/` (`pip install graphifyy`)
 
 ## Rules that must never be broken
 
